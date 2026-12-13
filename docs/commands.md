@@ -16,6 +16,7 @@ Every command, option, output and exit code in forkguard, explained in detail. I
 ## Contents
 
 - [At a glance](#at-a-glance)
+- [`forkguard scan` (check everything)](#forkguard-scan-check-everything)
 - [`forkguard` (check a folder)](#forkguard-check-a-folder)
 - [`forkguard owner/repo` (check a GitHub repo)](#forkguard-ownerrepo-check-a-github-repo)
 - [`forkguard --mine` and `@name` (check many repos)](#forkguard---mine-and-name-check-many-repos)
@@ -38,6 +39,7 @@ Every command, option, output and exit code in forkguard, explained in detail. I
 | Command | What it does | Changes anything? |
 | --- | --- | --- |
 | **Check** | | |
+| `forkguard scan` | Checks your computer, projects, GitHub and AI skills in one run, then offers to clean | Only after you say yes |
 | `forkguard` | Checks this folder and every project inside it | No |
 | `forkguard <folder>` | Checks another folder | No |
 | `forkguard <owner/repo or link>` | Checks a GitHub repo, every branch | No |
@@ -59,6 +61,22 @@ Every command, option, output and exit code in forkguard, explained in detail. I
 | `npx skills add PRODHOSH/forkguard` | Installs the forkguard skill into your AI agents | Yes, your agents' skill folders (this is the skills CLI, not forkguard) |
 
 Only `fix`, `pr`, `--mine --fix`, `setup` and `agent --write` ever change anything. Checking, `host` and `pushes` are always read only.
+
+---
+
+## `forkguard scan` (check everything)
+
+One command for the whole job. It asks questions as it goes and changes nothing without a yes.
+
+```bash
+forkguard scan                  # the usual way
+forkguard scan --user your-name # a GitHub account, so it does not ask
+forkguard scan --yes            # answer yes to every question
+```
+
+It checks, in this order: this computer (hidden folders, running processes, startup items, shell history, npm itself), the projects in your usual folders (or `--path`), your GitHub repos on every branch (private ones too once you are logged in; if not, it asks for your username, checks the public repos, and offers to log you in), force-pushes on your repos, and your AI agent skills.
+
+Then it offers to **clean the projects** on your computer (originals restored from git history, `.gitignore` made to keep `.env` files out, every project checked again), to **open a pull request** for each infected repo, and prints the **recovery steps**. Options: `--user name`, `--path folder`, `--yes`, `--no-computer`, `--no-github`, `--no-skills`, `--json`. Exit code `1` means something dangerous is left.
 
 ---
 

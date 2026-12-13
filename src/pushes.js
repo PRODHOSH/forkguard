@@ -45,12 +45,12 @@ async function activity(repo, type, since) {
 }
 
 /** Force-pushes and deleted branches on your repos in the last few days. */
-export async function checkPushes({ repos, days = 3, json = false, c }) {
+export async function checkPushes({ repos, days = 3, json = false, quiet = false, c }) {
   if (!getToken()) throw new Error(`You are not logged in to GitHub yet.\n\n${loginHelp()}`);
   const names = repos?.length ? repos : (await listMine()).filter((r) => !r.archived).map((r) => r.name);
   const period = days <= 1 ? 'day' : days <= 7 ? 'week' : 'month';
   const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-  if (!json) console.log(`${c.bold('forkguard')}  force-pushes and deleted branches on ${names.length} repo${names.length === 1 ? '' : 's'}, last ${days} day${days === 1 ? '' : 's'}\n`);
+  if (!json && !quiet) console.log(`${c.bold('forkguard')}  force-pushes and deleted branches on ${names.length} repo${names.length === 1 ? '' : 's'}, last ${days} day${days === 1 ? '' : 's'}\n`);
 
   const events = [];
   let next = 0;
@@ -65,7 +65,7 @@ export async function checkPushes({ repos, days = 3, json = false, c }) {
   const waves = findWaves(recent);
   const result = { days, events: recent, waves: waves.length };
 
-  if (json) return result;
+  if (json || quiet) return result;
   if (!recent.length) {
     console.log(`  ${c.green('No force-pushes or deleted branches.')}`);
     return result;

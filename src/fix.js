@@ -90,6 +90,45 @@ function dropImportsOf(root, deleted) {
   return changes;
 }
 
+/** Every package.json under `dir`, skipping folders that are never project code. */
+function packageFiles(dir, out = []) {
+  let entries = [];
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+  for (const e of entries) {
+    if (e.isSymbolicLink()) continue;
+    if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) packageFiles(path.join(dir, e.name), out); } else if (e.name === 'package.json') out.push(path.join(dir, e.name));
+  }
+  return out;
+}
+
+/**
+ * A hidden loader is started by a step in front of the real command (`node api.js && next dev`). Once the file is
+ * deleted, that step would make the script fail, so it is taken out of the package.json scripts that name it.
+ */
+function dropScriptRefs(root, deleted) {
+  const changes = [];
+  const names = [...new Set(deleted.map((rel) => path.basename(rel)))];
+  if (!names.length) return changes;
+  for (const full of packageFiles(root)) {
+    let text;
+    try { text = readFileSync(full, 'utf8'); } catch { continue; }
+    let next = text;
+    for (const name of names) {
+      const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      next = next.replace(new RegExp(`node\\s+(?:\\.\\/)?${esc}\\s*&&\\s*`, 'g'), '').replace(new RegExp(`\\s*&&\\s*node\\s+(?:\\.\\/)?${esc}(?=["\\s])`, 'g'), '');
+    }
+    if (next !== text) {
+      try {
+        safeWrite(root, full, next);
+        changes.push({ file: toPosix(path.relative(root, full)), action: 'removed the step that started the deleted file' });
+      } catch (err) {
+        changes.push({ file: toPosix(path.relative(root, full)), action: `could not fix: ${err.message}`, failed: true });
+      }
+    }
+  }
+  return changes;
+}
+
 export { cleanSource };
 
 /**
@@ -126,6 +165,7 @@ export function fix(result, { untrackSecrets = false } = {}) {
   const done = new Set();
   const hasEnv = findings.some((f) => f.rule === 'secret' || f.rule === 'env-not-ignored');
   const deletedPython = [];
+  const deletedHidden = [];
 
   for (const f of findings) {
     if (!f.fix || f.fix === 'ignore-env' || done.has(f.file + f.fix)) continue;
@@ -139,6 +179,7 @@ export function fix(result, { untrackSecrets = false } = {}) {
           remove(full, root);
           changes.push({ file: f.file, action: 'deleted' });
           if (f.rule === 'python-loader') deletedPython.push(f.file);
+          if (f.rule !== 'dropper' && f.rule !== 'fake-font' && f.rule !== 'decoy-folder') deletedHidden.push(f.file);
         }
         continue;
       }
@@ -157,6 +198,13 @@ export function fix(result, { untrackSecrets = false } = {}) {
 
       if (f.fix === 'strip') {
         const cleaned = cleanSource(text);
+        if (cleaned !== null && cleaned.trim() === '' && !originalFromHistory(gitRoot, repoRel, cleaned)) {
+          // Nothing but the payload was in the file (a loader dropped as its own file): remove it, and the step that ran it.
+          remove(full, root);
+          changes.push({ file: f.file, action: 'deleted' });
+          deletedHidden.push(f.file);
+          continue;
+        }
         if (cleaned !== null) {
           const original = originalFromHistory(gitRoot, repoRel, cleaned);
           if (original) {
@@ -203,6 +251,7 @@ export function fix(result, { untrackSecrets = false } = {}) {
   }
 
   changes.push(...dropImportsOf(root, deletedPython));
+  changes.push(...dropScriptRefs(root, deletedHidden.filter((rel) => !/^(init|service)$/.test(path.basename(rel)))));
 
   // If .env files are committed or not ignored, make sure the project's .gitignore keeps them out from now on.
   const envRoots = new Set();

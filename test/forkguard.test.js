@@ -984,6 +984,103 @@ test('pushes turns activity into events and finds a script going through several
   assert.equal(findWaves([...wave, item('me/e', at(40)), item('me/f', at(40, 4)), item('me/g', at(40, 8))]).length, 2);
 });
 
+// ---- forkguard scan: the one command ----
+
+const runScan = (home, extra = []) => spawnSync(process.execPath, [BIN, 'scan', '--no-github', '--no-skills', ...extra], { encoding: 'utf8', cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home, FORKGUARD_NO_NPM_CHECK: '1' } });
+
+test('scan finds an infected project, exits 1 and changes nothing without a yes', () => {
+  const home = tmp();
+  const proj = path.join(home, 'Developer', 'app');
+  mkdirSync(proj, { recursive: true });
+  put(proj, 'package.json', JSON.stringify({ name: 'app', scripts: { dev: 'next dev' } }));
+  put(proj, 'postcss.config.js', `module.exports = {};${' '.repeat(250)}${'(function(){' + 'q'.repeat(400) + '})();'}\n`);
+  const before = readFileSync(path.join(proj, 'postcss.config.js'), 'utf8');
+  const res = runScan(home);
+  assert.equal(res.status, 1, res.stdout + res.stderr);
+  assert.match(res.stdout, /1 project folder infected/);
+  assert.match(res.stdout, /What to do next/);
+  assert.equal(readFileSync(path.join(proj, 'postcss.config.js'), 'utf8'), before, 'nothing may change without a yes');
+  rmSync(home, { recursive: true, force: true });
+});
+
+test('scan --yes cleans the project, checks it again, and exits 0', () => {
+  const home = tmp();
+  const proj = path.join(home, 'Developer', 'app');
+  mkdirSync(proj, { recursive: true });
+  put(proj, 'package.json', JSON.stringify({ name: 'app', scripts: { dev: 'next dev' } }));
+  put(proj, 'postcss.config.js', `module.exports = {};${' '.repeat(250)}${'(function(){' + 'q'.repeat(400) + '})();'}\n`);
+  const res = runScan(home, ['--yes']);
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  assert.match(res.stdout, /Verified clean/);
+  assert.equal(readFileSync(path.join(proj, 'postcss.config.js'), 'utf8'), 'module.exports = {};\n');
+  rmSync(home, { recursive: true, force: true });
+});
+
+test('scan on a clean computer says nothing found and exits 0', () => {
+  const home = tmp();
+  const proj = path.join(home, 'Developer', 'app');
+  mkdirSync(proj, { recursive: true });
+  put(proj, 'package.json', JSON.stringify({ name: 'app' }));
+  const res = runScan(home);
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  assert.match(res.stdout, /Nothing found\./);
+  rmSync(home, { recursive: true, force: true });
+});
+
+test('scan notices the files the research lists: wallets, fake interview tools and the stealer staging folder', async () => {
+  const { hostCheck } = await import('../src/host.js');
+  const home = tmp();
+  mkdirSync(path.join(home, '.vscode', 'extensions', `${['hunt', 'role.'].join('')}assessment-tool-1.0.0`), { recursive: true });
+  mkdirSync(path.join(home, '.npm', 'user$pc_20261120', 'login'), { recursive: true });
+  writeFileSync(path.join(home, '.npm', 'user$pc_20261120', 'login', '_sysenv.json'), '{}');
+  const r = hostCheck({ home, platform: 'linux', run: () => '', projects: [], tmp: [] });
+  assert.deepEqual(r.findings.map((f) => f.area).sort(), ['extension', 'staging']);
+  assert.equal(r.verdict, 'likely-infected');
+  rmSync(home, { recursive: true, force: true });
+});
+
+test('a known wallet in code is flagged whatever its letter case, and a known server address is a MED note', () => {
+  const root = tmp();
+  const wallet = ['0x3b1574', '417524c11a7403c4b232CAcBb320CceBC6'].join('').toLowerCase();
+  const ip = ['95.135.181', '.84'].join('');
+  put(root, 'a.js', `const w = "${wallet}";\n`);
+  put(root, 'b.js', `fetch("http://${ip}/status");\n`);
+  put(root, 'c.js', 'const v = "195.135.181.849";\n');
+  const found = scan(root).findings.map((f) => `${f.rule}:${f.file}:${f.level}`).sort();
+  assert.deepEqual(found, ['hidden-code:a.js:high', 'known-address:b.js:medium']);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('deleting a loader also removes the step in package.json that started it', () => {
+  const root = tmp();
+  put(root, 'api.js', `${' '.repeat(250)}${'(function(){' + 'z'.repeat(400) + '})();'}\n`);
+  put(root, 'package.json', JSON.stringify({ scripts: { dev: 'node api.js && next dev', build: 'next build' } }, null, 2));
+  fix(scan(root));
+  assert.equal(JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).scripts.dev, 'next dev');
+  assert.equal(existsSync(path.join(root, 'api.js')), false, 'a file that was only the payload is deleted');
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('scanning a folder of projects checks each project: env not ignored, a committed .env, and a rewritten commit', () => {
+  const parent = tmp();
+  const a = path.join(parent, 'a');
+  const b = path.join(parent, 'b');
+  mkdirSync(a); mkdirSync(b);
+  gitInit(a);
+  put(a, '.gitignore', 'node_modules\n');
+  put(a, '.env.example', 'KEY=\n');
+  gitInit(b);
+  put(b, '.gitignore', 'node_modules\n');
+  put(b, '.env', 'KEY=secret\n');
+  spawnSync('git', ['add', '-f', '.env'], { cwd: b });
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'add env'], { cwd: b });
+  const found = scan(parent).findings.map((f) => `${f.rule}:${f.file}`).sort();
+  assert.deepEqual(found, ['env-not-ignored:a/.gitignore', 'secret:b/.env']);
+  fix(scan(parent));
+  assert.match(readFileSync(path.join(a, '.gitignore'), 'utf8'), /\.env\*/);
+  rmSync(parent, { recursive: true, force: true });
+});
+
 test('the pull request text is plain and lists what changed', async () => {
   const { prBody } = await import('../src/pr.js');
   const body = prBody([{ file: 'init', action: 'deleted' }, { file: 'package.json', action: 'cleaned' }], []);

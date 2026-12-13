@@ -2,9 +2,9 @@
 
 > Catch malware hidden in a repo before you install or run it.
 
-forkguard is a free, open source, zero-dependency Node.js command line tool (Node 18+, Apache 2.0) that finds malware hidden in repositories before you install or run them. It targets the PolinRider campaign: code hidden after hundreds of blank spaces, rewritten commits, fake font files, VS Code tasks that run on folder open, and poisoned npm packages. It can check a folder, a GitHub repo (every branch, without writing its files to disk) or every repo you own, clean what it finds (restoring original files from git history), open a pull request with the fix, and check automatically before npm install and after git clone. It also checks AI agent skills (Claude Code, Codex, Cursor) before you install them, with rules from NVIDIA SkillSpector, and can add an AI review with your own API key. Exit codes: 0 clean, 1 dangerous finding, 2 error. Current npm version: 0.9.4.
+forkguard is a free, open source, zero-dependency Node.js command line tool (Node 18+, Apache 2.0) that finds malware hidden in repositories before you install or run them. It targets the PolinRider campaign: code hidden after hundreds of blank spaces, rewritten commits, fake font files, VS Code tasks that run on folder open, and poisoned npm packages. It can check a folder, a GitHub repo (every branch, without writing its files to disk) or every repo you own, clean what it finds (restoring original files from git history), open a pull request with the fix, and check automatically before npm install and after git clone. It also checks AI agent skills (Claude Code, Codex, Cursor) before you install them, with rules from NVIDIA SkillSpector, and can add an AI review with your own API key. Exit codes: 0 clean, 1 dangerous finding, 2 error. Current npm version: 0.10.0.
 
-Site: https://forkguard.pages.dev/  ·  Source: https://github.com/PRODHOSH/forkguard  ·  Version: 0.9.4
+Site: https://forkguard.pages.dev/  ·  Source: https://github.com/PRODHOSH/forkguard  ·  Version: 0.10.0
 
 ---
 
@@ -172,6 +172,8 @@ Source: https://forkguard.pages.dev/quick-start/
 
 > From zero to protected in five steps.
 
+> **Tip:** Short on time? Run `npx forkguard scan`. It checks your computer, your projects, your GitHub repos and your AI skills in one go, asks before it changes anything, and tells you what to do next. The steps below are the same checks, one at a time.
+
 ## 1. Check the project you are in
 
 Open a terminal inside the project folder and run:
@@ -278,6 +280,81 @@ Close the terminal and open a new one. From now on forkguard checks a project be
 - [Reading the results](https://forkguard.pages.dev/guides/read-results/): What each message means.
 - [Cleaning an infected project](https://forkguard.pages.dev/guides/cleaning/): What to do, in order.
 - [Automatic protection](https://forkguard.pages.dev/guides/automatic-protection/): Never forget to check again.
+
+---
+
+Source: https://forkguard.pages.dev/commands/scan/
+
+# forkguard scan
+
+> One command for everything. It asks questions as it goes and changes nothing without a yes.
+
+## Name
+
+`forkguard scan` checks your computer, your projects, your GitHub repos and your AI agent skills in one run, then offers to clean what it found.
+
+## Synopsis
+
+```bash
+forkguard scan\nforkguard scan --user your-name\nforkguard scan --yes\nforkguard scan --no-github --no-skills
+```
+
+- `--user name`: The GitHub account to check, so it does not have to ask.
+- `--path folder`: Check this folder for projects instead of the usual ones.
+- `--yes`: Answer yes to every question: clean the projects and open the pull requests. Use it only when you have read what it will do.
+- `--no-computer`, `--no-github`, `--no-skills`: Skip that part.
+- `--json`: Print the result as JSON.
+
+## Description
+
+It runs five checks, in this order, and says what it is doing:
+
+1. **This computer.** Hidden folders the malware uses, running processes, startup items, shell history, the stolen-data staging folders, fake interview tools, and npm itself. See [forkguard host](https://forkguard.pages.dev/commands/host/).
+2. **Your projects.** Every project in your usual folders (`Developer`, `Projects`, `code`, `dev`, `src`, `repos` and similar), or the folder you give with `--path`. If it finds none it asks where they are.
+3. **GitHub.** If you are logged in, every repo you own, private ones included, on every branch, and your organizations if you say so. If you are not, it asks for your GitHub username and checks your public repos, then offers to log you in so the private ones are checked too (it runs `gh auth login` for you, or shows the steps).
+4. **Force-pushes.** Whether a script has been pushing to your repos in the last seven days. See [forkguard pushes](https://forkguard.pages.dev/commands/pushes/).
+5. **AI agent skills.** The skills your coding agents have installed. See [forkguard skills](https://forkguard.pages.dev/commands/skills/).
+
+### What it does after it has checked
+
+- It asks whether to **clean the projects** on your computer. If you say yes it restores your original files from git history where it can, makes `.gitignore` keep `.env` files out, and checks every project again to show it is clean.
+- It asks whether to **open a pull request** for each infected GitHub repo. Nothing changes on GitHub until you merge it. Infected side branches are listed, because they get no pull request.
+- It prints the **recovery steps**: revoke your tokens and sessions, rotate your keys, log in again, and check again an hour later. Cleaning files is not enough, because the malware steals logins.
+
+With no terminal to answer in (a script or CI), it asks nothing and changes nothing unless you pass `--yes`. Exit code `0` means clean, `1` means something dangerous was found, `2` means forkguard could not run.
+
+## Examples
+
+```bash
+forkguard scan
+```
+
+Check a friend's public repos as well as your own computer:
+
+```bash
+forkguard scan --user their-name
+```
+
+## Exit status
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Clean, or only MED findings. |
+| `1` | Something HIGH was found. |
+| `2` | forkguard itself could not run. |
+
+The same codes work in scripts and CI. See [Exit codes](https://forkguard.pages.dev/reference/exit-codes/).
+
+## See also
+
+- [forkguard host](https://forkguard.pages.dev/commands/host/): only the computer
+- [Cleaning an infected project](https://forkguard.pages.dev/guides/cleaning/): what to do next
+
+## Where to next
+
+- [Cleaning an infected project](https://forkguard.pages.dev/guides/cleaning/): What to do next, in order.
+- [forkguard host](https://forkguard.pages.dev/commands/host/): Only the computer.
+- [Every rule](https://forkguard.pages.dev/reference/rules/): What it catches.
 
 ---
 
@@ -1396,6 +1473,9 @@ forkguard was built against a malware campaign researchers call **PolinRider**, 
 | [`loader`](https://forkguard.pages.dev/reference/rules/#loader) | HIGH | A block that decodes a URL from an env variable, downloads code and runs it | remove the block |
 | [`chain-loader`](https://forkguard.pages.dev/reference/rules/#chain-loader) | HIGH | A JavaScript or TypeScript file that reads a payload from a blockchain API, often with the names hidden as base64, and runs it | cut the hidden code, or a person decides |
 | [`decode-exec`](https://forkguard.pages.dev/reference/rules/#decode-exec) | HIGH | Code that decodes data, fetches something over the network and runs the result, close together | a person decides |
+| [`php-loader`](https://forkguard.pages.dev/reference/rules/#php-loader) | HIGH | A PHP file that hands a long hidden script to `node` with `shell_exec` | a person decides |
+| [`ci-stealer`](https://forkguard.pages.dev/reference/rules/#ci-stealer) | HIGH | A GitHub Actions workflow or shell script that carries a known CI secret stealer | delete a hidden `.ci-*.sh` file |
+| [`known-address`](https://forkguard.pages.dev/reference/rules/#known-address) | MED | A server address named in the published reports on this campaign | a person decides |
 | [`gradle-loader`](https://forkguard.pages.dev/reference/rules/#gradle-loader) | HIGH | A Gradle task that starts a hidden node process, or a build that runs it first | remove the task |
 | [`python-loader`](https://forkguard.pages.dev/reference/rules/#python-loader) | HIGH | Python that reads code from a blockchain API and runs it with node | delete the file |
 | [`script`](https://forkguard.pages.dev/reference/rules/#script) | HIGH | A package.json script running `node init` or a font file first | remove that step |
@@ -1424,7 +1504,7 @@ HIGH means it can run by itself and steal from you: do not install, run or open 
 
 The signature trick of this malware. A normal line such as `export default config;` is followed by hundreds of blank spaces and then the payload, so an editor shows nothing unless you scroll far right. forkguard flags a line when a run of spaces or tabs starts within the first 400 characters and is followed by a long tail. No single length is trusted, because payloads have been seen with 199 to 776 blanks and tails from 1,200 to several thousand characters. Three shapes are checked: 30 or more blanks with a tail of 1,500 characters or more; 40 or more blanks with a packed tail of 150 characters or more; and 100 or more blanks with a packed tail of 30 characters or more. Packed means almost no spaces, so hand-aligned code, which reads like English, is left alone. A run at the very start of a line is indentation, so it only counts at 150 blanks or more. More than 120 empty lines followed by code is flagged the same way. When the hidden code runs over several lines, the lines that finish it are cut too. The message says where: “Code hidden after 776 blank spaces on line 35”.
 
-It also flags any code file that contains a **known signature**: strings that only show up in this malware. These are the shared globals the payload sets up, its decoder function names, the wallet addresses and endpoint hostnames it uses as a dead drop, the staging hostnames its VS Code tasks fetch from, and its encryption keys, across both the original and the April 2026 variant. The message is “Contains a known malware signature”.
+It also flags any code file that contains a **known signature**, including the blockchain wallets and server paths that the later waves use,: strings that only show up in this malware. These are the shared globals the payload sets up, its decoder function names, the wallet addresses and endpoint hostnames it uses as a dead drop, the staging hostnames its VS Code tasks fetch from, and its encryption keys, across both the original and the April 2026 variant. The message is “Contains a known malware signature”.
 
 **Fix:** cuts the hidden tail off every affected line and keeps your code, then looks in git history for your exact original. If the file is `init`, it is deleted. A signature with no hidden tail to cut is reported but left for you.
 
@@ -1471,6 +1551,18 @@ The same trick as `python-loader`, in JavaScript and TypeScript. The file contai
 ### decode-exec
 
 Catches the loader by what it does, whatever it looks like and however it is hidden. A code file that decodes data (`atob`, base64 or hex), fetches something over the network, and runs the result (`new Function`, `eval`, `vm`), all within a few lines of each other. Each piece is common alone, and alone it is not flagged. Files over 300 KB are treated as bundled libraries and skipped. **Fix:** none on its own; if the code is also hidden behind blanks, cutting that removes it.
+
+### php-loader
+
+Seen in a Composer package that is taken straight from Git. A `.php` file calls `shell_exec`, mentions `node`, and carries a very long line or hidden code. A normal PHP file that runs a short command is not flagged. **Fix:** none automatic.
+
+### ci-stealer
+
+A workflow under `.github/workflows/` or a `.sh` script that contains one of the strings a known CI secret stealer uses, or a `package.json` install script that runs a hidden `.ci-*.sh` file. **Fix:** deletes a hidden `.ci-*.sh` file. A workflow is left for you to look at.
+
+### known-address
+
+A code file that mentions a server address named in published reports on this campaign (OpenSourceMalware, SafeDep, Socket, Corgea). A mention is not proof, so this is MED. Treat it as HIGH if the file also fetches from that address.
 
 ### gradle-loader
 
@@ -1638,6 +1730,7 @@ Each id is explained in [What it catches](https://forkguard.pages.dev/reference/
 ```text
 hidden-code   loader        script         lifecycle
 gradle-loader python-loader chain-loader decode-exec
+php-loader ci-stealer known-address
 bad-package   bad-package-installed   fake-font
 decoy-folder  autorun       autorun-setting dropper
 gitignore     prelude       config-long-line odd-vscode-file
@@ -2102,7 +2195,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: PRODHOSH/forkguard@v0.9.4
+      - uses: PRODHOSH/forkguard@v0.10.0
 ```
 
 Open the **Actions** tab of your repo to see it run.
@@ -2139,7 +2232,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: PRODHOSH/forkguard@v0.9.4
+      - uses: PRODHOSH/forkguard@v0.10.0
         with:
           open-pr: true
 ```
@@ -2153,7 +2246,7 @@ When something is found, the Action creates a branch called `forkguard/remove-ma
 ### Check one folder of a monorepo
 
 ```yaml
-      - uses: PRODHOSH/forkguard@v0.9.4
+      - uses: PRODHOSH/forkguard@v0.10.0
         with:
           path: apps/web
 ```
@@ -2178,7 +2271,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: PRODHOSH/forkguard@v0.9.4
+      - uses: PRODHOSH/forkguard@v0.10.0
 ```
 
 ### Use the CLI directly
@@ -2193,7 +2286,7 @@ jobs:
 
 ## Pin a version
 
-`PRODHOSH/forkguard@v0.9.4` always runs that exact version, so nothing changes under you. When a new version comes out, update the number. All versions are on the [releases page](https://github.com/PRODHOSH/forkguard/releases).
+`PRODHOSH/forkguard@v0.10.0` always runs that exact version, so nothing changes under you. When a new version comes out, update the number. All versions are on the [releases page](https://github.com/PRODHOSH/forkguard/releases).
 
 ## Troubleshooting
 

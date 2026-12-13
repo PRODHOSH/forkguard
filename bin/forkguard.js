@@ -8,6 +8,7 @@ import { fix, projectsOf } from '../src/fix.js';
 import { openPr } from '../src/pr.js';
 import { setup } from '../src/setup.js';
 import { hostCheck, printHost } from '../src/host.js';
+import { fullScan } from '../src/everything.js';
 import { checkPushes } from '../src/pushes.js';
 import { agent } from '../src/agent.js';
 import { c, printChanges, printScan } from '../src/report.js';
@@ -24,26 +25,28 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const { version } = JSON.parse(readFileSync(path.join(here, '..', 'package.json'), 'utf8'));
 
 const HELP = `forkguard ${version}
-Finds the PolinRider malware in your code and removes it.
+Finds the PolinRider malware on your computer, in your projects and on GitHub, and removes it.
 
-Most people only need these:
+Start here:
+
+  forkguard scan       Check everything in one go: this computer, your projects, GitHub (public
+                       and private repos) and your AI agent skills. It asks before it changes anything.
+                       (add --user name to check someone's GitHub, --yes to skip the questions)
+
+Smaller checks:
 
   forkguard            Check this folder, and every project inside it
-  forkguard fix        Clean everything it found
-  forkguard --mine     Check your GitHub repos. If you are not logged in, it checks
-                       your public ones and shows you how to log in for the rest.
-                       Add --fix to open a pull request for each infected repo.
-
-Other things it can do:
-
+  forkguard fix        Clean everything it found in this folder
+  forkguard host       Check only this computer: hidden folders, running processes, startup items,
+                       shell history and npm itself. Read-only.
+  forkguard --mine     Check only your GitHub repos. Add --fix to open a pull request for each
+                       infected one.
+  forkguard pushes     Show force-pushes and deleted branches on your repos, and spot a script
+                       pushing to many of them at once (add --days 7, or owner/repo names)
   forkguard owner/repo     Check one GitHub repo without downloading it
   forkguard @name          Check someone else's public repos
   forkguard pr             Clean this repo on a new branch and open a pull request
                            (add --upstream to send it to the repo you forked from)
-  forkguard host           Check this computer: hidden folders, running processes, startup items,
-                           shell history and your projects. Read-only.
-  forkguard pushes         Show force-pushes and deleted branches on your repos, and spot a script
-                           pushing to many of them at once (add --days 7, or owner/repo names)
   forkguard skills         Check the AI agent skills on this computer (Claude Code, Codex, Cursor...)
                            (or one skill folder, or owner/repo before you install it)
                            (add --ai for an AI review. You bring your own API key, set as an
@@ -358,6 +361,20 @@ async function main() {
   if (args[0] === '--gate') return gate(args[1], args.slice(2));
   if (flags.has('--help') || flags.has('-h') || words[0] === 'help') return console.log(HELP), 0;
   if (flags.has('--version') || flags.has('-v')) return console.log(version), 0;
+
+  const optValue = (name) => {
+    const eq = args.find((a) => a.startsWith(`${name}=`));
+    if (eq) return eq.slice(name.length + 1);
+    const i = args.indexOf(name);
+    return i !== -1 && args[i + 1] && !args[i + 1].startsWith('-') ? args[i + 1] : null;
+  };
+  if (words[0] === 'scan') {
+    const { code } = await fullScan({
+      yes: flags.has('--yes') || flags.has('-y'), json: flags.has('--json'), user: optValue('--user'), path: optValue('--path'),
+      noGithub: flags.has('--no-github'), noSkills: flags.has('--no-skills'), noComputer: flags.has('--no-computer'),
+    });
+    return code;
+  }
 
   const user = flags.has('--mine') ? null : parseUser(words[0]);
   if (flags.has('--mine') || (user && !existsSync(words[0]))) return github(user);

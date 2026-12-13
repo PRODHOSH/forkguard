@@ -11,6 +11,8 @@
 
 # Getting started with forkguard
 
+> **The fast way:** run `npx forkguard scan`. It checks your computer, your projects, your GitHub repos (private ones after a login) and your AI skills in one run, asks before it changes anything, and prints the recovery steps. The rest of this guide is the same checks one at a time, if you want to understand or control each one.
+
 This guide takes you from zero to fully protected, one step at a time. No security background needed. Read it top to bottom the first time, then jump back to any section when you need it.
 
 ```mermaid
@@ -526,7 +528,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: PRODHOSH/forkguard@v0.9.4
+      - uses: PRODHOSH/forkguard@v0.10.0
 ```
 
 Commit and push it. If malware ever lands, the build turns red and GitHub emails you.

@@ -23,7 +23,7 @@ export const RUNNING_RE = /\bnode(?:\.exe)?["']?\s+(?:\S*[\\/])?(?:init|service)
 // A startup entry or shell profile line that downloads and runs something, or starts a hidden node process.
 export const AUTORUN_RE = /(?:curl|wget)\s[^\n|]*\|\s*(?:ba|z)?sh\b|base64\s+(?:-d|--decode)|\bnode(?:\.exe)?\s+-e\b|nohup\s+node\b|Start-Process\s+node\b|powershell[^\n]*\s-enc\w*\s|\.npm-ws|[\\/]\.node_modules[\\/]/i;
 
-const TEMP_NAMES = new Set(['config.bat', 'temp_auto_push.bat']);
+const TEMP_NAMES = new Set(['config.bat', 'temp_auto_push.bat', 'tmp7a863dd1.tmp']); // the last is the loader's lock file on Windows
 
 const safeRead = (file, max = 2 * 1024 * 1024) => {
   try {
@@ -137,6 +137,7 @@ export function hostCheck({ home = os.homedir(), platform = process.platform, ru
     if (/forkguard/.test(line)) continue;
     const hit = firstMatch(RUNNING_RE, line);
     if (hit) add('high', 'process', 'A node process is running the loader (a hidden file, a font file or the hidden folder)', `${line.trim().split(/\s+/)[0]}: ${hit}`);
+    else if (/\bnode(?:\.exe)?\s+-i(?:\s|$)/.test(line)) add('medium', 'process', 'An interactive node process is running. The loader starts its second stage this way, with the code fed in through a pipe, but a developer can also open one by hand', line.trim().split(/\s+/)[0]);
   }
 
   // 3. Things that start by themselves
@@ -175,6 +176,26 @@ export function hostCheck({ home = os.homedir(), platform = process.platform, ru
     for (const n of list(dir)) {
       if (TEMP_NAMES.has(n.toLowerCase()) || /^\.npm-ws/.test(n) || n.endsWith('.orc')) add('high', 'temp', 'File this malware drops to run or spread', path.join(dir, n));
     }
+  }
+
+  // 6b. Folders where the stealer collects what it takes: a timestamped folder under ~/.npm with a login folder inside
+  checked.push('Stolen-data staging folders');
+  for (const d of list(path.join(home, '.npm'))) {
+    for (const f of ['_credentials.json', '_sysenv.json', '_sysenv.env']) {
+      if (existsSync(path.join(home, '.npm', d, 'login', f))) add('high', 'staging', 'A folder where the stealer collected logins and environment variables', path.join('~/.npm', d, 'login', f));
+    }
+  }
+
+  // 6c. A fake interview extension and the helper it installs into the browser
+  checked.push('Fake interview tools');
+  for (const base of ['.vscode/extensions', '.vscode-insiders/extensions', '.cursor/extensions']) {
+    for (const n of list(path.join(home, base))) if (/^huntrole\./i.test(n)) add('high', 'extension', 'A VS Code extension used by a fake job-interview campaign', path.join('~', base, n));
+  }
+  const nativeHosts = platform === 'darwin'
+    ? ['Library/Application Support/Google/Chrome/NativeMessagingHosts', 'Library/Application Support/Microsoft Edge/NativeMessagingHosts']
+    : platform === 'linux' ? ['.config/google-chrome/NativeMessagingHosts', '.config/chromium/NativeMessagingHosts', '.config/microsoft-edge/NativeMessagingHosts'] : [];
+  for (const base of nativeHosts) {
+    for (const n of list(path.join(home, base))) if (/accurasoft/i.test(n)) add('high', 'extension', 'A browser helper installed by a fake job-interview campaign', path.join('~', base, n));
   }
 
   // 7. VS Code

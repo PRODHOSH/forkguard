@@ -121,6 +121,8 @@ export const start = [
     description: 'Your first forkguard check in two minutes: check a project, read the result, clean it, open a pull request and turn on automatic protection.',
     lede: 'From zero to protected in five steps.',
     blocks: [
+      tip('Short on time? Run `npx forkguard scan`. It checks your computer, your projects, your GitHub repos and your AI skills in one go, asks before it changes anything, and tells you what to do next. The steps below are the same checks, one at a time.'),
+
       h2('1. Check the project you are in'),
       p('Open a terminal inside the project folder and run:'),
       code('forkguard'),

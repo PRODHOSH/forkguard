@@ -2,6 +2,8 @@
 
 > From zero to protected in five steps.
 
+> **Tip:** Short on time? Run `npx forkguard scan`. It checks your computer, your projects, your GitHub repos and your AI skills in one go, asks before it changes anything, and tells you what to do next. The steps below are the same checks, one at a time.
+
 ## 1. Check the project you are in
 
 Open a terminal inside the project folder and run:

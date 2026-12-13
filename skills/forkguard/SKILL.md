@@ -57,6 +57,7 @@ Run `npx forkguard skills` with no argument to check every skill already install
 
 | Command | What it does | Changes anything? |
 | --- | --- | --- |
+| `forkguard scan` | One command for everything: this computer, the projects on it, the user's GitHub repos (private ones after `gh auth login`), force-pushes and AI skills. Asks questions as it goes and cleans only after a yes. `--yes` skips the questions, `--user name` picks the GitHub account, `--no-github`, `--no-skills`, `--no-computer` skip a part | Only after the user says yes: local files, and pull requests on GitHub |
 | `forkguard` | Checks this folder and every project inside it | No |
 | `forkguard path/to/folder` | Checks another folder | No |
 | `forkguard owner/repo` or a GitHub link | Checks a repo, every branch, without downloading its files | No |

@@ -502,6 +502,44 @@ export const commands = [
     ],
   },
 
+  // ------------------------------------------------------------------ scan
+  {
+    slug: 'commands/scan',
+    kind: 'command',
+    group: 'Commands',
+    title: 'forkguard scan',
+    nav: 'forkguard scan',
+    description: 'forkguard scan checks your computer, your projects, your GitHub repos and your AI agent skills in one run, asks before it changes anything, and cleans what it finds.',
+    lede: 'One command for everything. It asks questions as it goes and changes nothing without a yes.',
+    sections: [
+      sec('name', 'Name', [p('`forkguard scan` checks your computer, your projects, your GitHub repos and your AI agent skills in one run, then offers to clean what it found.')], [p('forkguard scan - check everything and offer to clean it.')]),
+      sec('synopsis', 'Synopsis', [
+        code('forkguard scan\\nforkguard scan --user your-name\\nforkguard scan --yes\\nforkguard scan --no-github --no-skills'),
+        dl(['`--user name`', 'The GitHub account to check, so it does not have to ask.'], ['`--path folder`', 'Check this folder for projects instead of the usual ones.'], ['`--yes`', 'Answer yes to every question: clean the projects and open the pull requests. Use it only when you have read what it will do.'], ['`--no-computer`, `--no-github`, `--no-skills`', 'Skip that part.'], ['`--json`', 'Print the result as JSON.']),
+      ], [code('forkguard scan [--user name] [--path folder] [--yes] [--no-computer] [--no-github] [--no-skills] [--json]', 'text')]),
+      sec('description', 'Description', [
+        p('It runs five checks, in this order, and says what it is doing:'),
+        ol(
+          '**This computer.** Hidden folders the malware uses, running processes, startup items, shell history, the stolen-data staging folders, fake interview tools, and npm itself. See [forkguard host](page:commands/host).',
+          '**Your projects.** Every project in your usual folders (`Developer`, `Projects`, `code`, `dev`, `src`, `repos` and similar), or the folder you give with `--path`. If it finds none it asks where they are.',
+          '**GitHub.** If you are logged in, every repo you own, private ones included, on every branch, and your organizations if you say so. If you are not, it asks for your GitHub username and checks your public repos, then offers to log you in so the private ones are checked too (it runs `gh auth login` for you, or shows the steps).',
+          '**Force-pushes.** Whether a script has been pushing to your repos in the last seven days. See [forkguard pushes](page:commands/pushes).',
+          '**AI agent skills.** The skills your coding agents have installed. See [forkguard skills](page:commands/skills).',
+        ),
+        h3('What it does after it has checked'),
+        ul(
+          'It asks whether to **clean the projects** on your computer. If you say yes it restores your original files from git history where it can, makes `.gitignore` keep `.env` files out, and checks every project again to show it is clean.',
+          'It asks whether to **open a pull request** for each infected GitHub repo. Nothing changes on GitHub until you merge it. Infected side branches are listed, because they get no pull request.',
+          'It prints the **recovery steps**: revoke your tokens and sessions, rotate your keys, log in again, and check again an hour later. Cleaning files is not enough, because the malware steals logins.',
+        ),
+        p('With no terminal to answer in (a script or CI), it asks nothing and changes nothing unless you pass `--yes`. Exit code `0` means clean, `1` means something dangerous was found, `2` means forkguard could not run.'),
+      ], [p('Runs host, project scan, GitHub scan (token or username), pushes and skills, then offers fix and pull requests. Non-interactive runs change nothing without --yes. Exit 1 on any HIGH finding left.')]),
+      sec('examples', 'Examples', [code('forkguard scan'), p('Check a friend\'s public repos as well as your own computer:'), code('forkguard scan --user their-name')], [code('forkguard scan\nforkguard scan --user name --no-skills', 'text')]),
+      EXIT(),
+      SEE('[forkguard host](page:commands/host): only the computer', '[Cleaning an infected project](page:guides/cleaning): what to do next'),
+    ],
+  },
+
   // ------------------------------------------------------------------ host
   {
     slug: 'commands/host',

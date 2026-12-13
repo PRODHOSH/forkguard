@@ -85,19 +85,34 @@ export function scan(target) {
   const add = (level, file, rule, message, fix = null) => findings.push({ level, file, rule, message, fix });
   let checked = 0;
   const fontDirs = new Map(); // fonts folder -> { fake: bool, decoy: bool }
-  const envExamples = [];
-  const gitRoot = repoRoot(root);
-  const tracked = new Set(gitRoot ? trackedFiles(gitRoot) : []);
-  const gitPrefix = gitRoot ? toPosix(path.relative(gitRoot, root)) : '';
+  const envExampleDirs = new Set();
+  // A folder can hold many projects, each its own git repo. Every git question is asked of the repo the file is in.
+  const dirRepo = new Map();
+  const repos = new Map();
+  const repoAt = (dir) => {
+    if (!dirRepo.has(dir)) dirRepo.set(dir, repoRoot(dir));
+    const gr = dirRepo.get(dir);
+    if (!gr) return null;
+    if (!repos.has(gr)) repos.set(gr, { gitRoot: gr, tracked: new Set(trackedFiles(gr)) });
+    return repos.get(gr);
+  };
+  const gitRoot = repoAt(root)?.gitRoot || null;
+  const reportedSecret = new Set();
 
   for (const f of walk(root)) {
-    if (isEnvExample(f.name)) envExamples.push(f.rel);
+    if (isEnvExample(f.name)) envExampleDirs.add(path.dirname(f.full));
     if (isEnvFile(f.name)) {
       checked++;
       // A .env that git would happily commit. The malware has been seen taking .env out of .gitignore.
-      const repoRel = gitPrefix ? `${gitPrefix}/${f.rel}` : f.rel;
-      if (gitRoot && !tracked.has(repoRel) && !isIgnored(gitRoot, repoRel)) {
-        add('medium', f.rel, 'env-not-ignored', 'Secret file is not in .gitignore, so it could get committed', 'ignore-env');
+      const info = repoAt(path.dirname(f.full));
+      if (info) {
+        const repoRel = toPosix(path.relative(info.gitRoot, f.full));
+        if (info.tracked.has(repoRel)) {
+          reportedSecret.add(f.rel);
+          add('medium', f.rel, 'secret', 'Secret file is committed to the repo', 'untrack');
+        } else if (!isIgnored(info.gitRoot, repoRel)) {
+          add('medium', f.rel, 'env-not-ignored', 'Secret file is not in .gitignore, so it could get committed', 'ignore-env');
+        }
       }
       continue;
     }
@@ -118,28 +133,39 @@ export function scan(target) {
     }
   }
 
-  if (gitRoot) {
-    // A project that ships .env.example expects real .env files, so .gitignore has to ignore them even
-    // when none exist on this computer yet. The malware and careless edits have both removed that line.
-    if (envExamples.length && !findings.some((f) => f.rule === 'env-not-ignored')) {
-      const dir = path.posix.dirname(envExamples[0]);
-      const base = dir === '.' ? gitPrefix : gitPrefix ? `${gitPrefix}/${dir}` : dir;
-      const at = (name) => (base ? `${base}/${name}` : name);
-      if (!isIgnored(gitRoot, at('.env')) && !isIgnored(gitRoot, at('.env.local'))) {
-        add('medium', dir === '.' ? '.gitignore' : `${dir}/.gitignore`, 'env-not-ignored',
-          'This project has an .env.example but .gitignore does not ignore .env files, so a real one could get committed', 'ignore-env');
-      }
+  // A project that ships .env.example expects real .env files, so its .gitignore has to ignore them even when none
+  // exist on this computer yet. The malware and careless edits have both removed that line.
+  for (const dir of envExampleDirs) {
+    const info = repoAt(dir);
+    if (!info) continue;
+    const inRepo = (name) => toPosix(path.relative(info.gitRoot, path.join(dir, name)));
+    const rel = toPosix(path.relative(root, dir));
+    const label = rel ? `${rel}/.gitignore` : '.gitignore';
+    if (findings.some((f) => f.rule === 'env-not-ignored' && (rel ? f.file.startsWith(`${rel}/`) : !f.file.includes('/')))) continue;
+    if (!isIgnored(info.gitRoot, inRepo('.env')) && !isIgnored(info.gitRoot, inRepo('.env.local'))) {
+      add('medium', label, 'env-not-ignored',
+        'This project has an .env.example but .gitignore does not ignore .env files, so a real one could get committed', 'ignore-env');
     }
-    for (const file of tracked) {
-      const rel = gitPrefix ? (file.startsWith(gitPrefix + '/') ? file.slice(gitPrefix.length + 1) : null) : file;
-      if (rel && isEnvFile(path.posix.basename(rel))) add('medium', rel, 'secret', 'Secret file is committed to the repo', 'untrack');
+  }
+  // Committed .env files, including ones deleted from the disk but still in git.
+  for (const info of repos.values()) {
+    for (const file of info.tracked) {
+      const rel = toPosix(path.relative(root, path.join(info.gitRoot, file)));
+      if (rel.startsWith('..') || reportedSecret.has(rel)) continue;
+      if (isEnvFile(path.posix.basename(file))) { reportedSecret.add(rel); add('medium', rel, 'secret', 'Secret file is committed to the repo', 'untrack'); }
     }
-    if (findings.some((f) => f.level === 'high')) {
-      const head = rewrittenHead(gitRoot);
-      if (head) {
-        add('medium', '(latest commit)', 'rewritten',
-          `Commit ${head.hash} "${head.subject}" was rewritten: same time, different timezone (${head.authorTz} vs ${head.committerTz})`);
-      }
+  }
+  // A rewritten latest commit, for every repo that has something dangerous in it.
+  const seenRepos = new Set();
+  for (const f of findings.filter((x) => x.level === 'high')) {
+    const info = repoAt(path.dirname(path.join(root, f.file)));
+    if (!info || seenRepos.has(info.gitRoot)) continue;
+    seenRepos.add(info.gitRoot);
+    const head = rewrittenHead(info.gitRoot);
+    if (head) {
+      const relRepo = toPosix(path.relative(root, info.gitRoot));
+      add('medium', relRepo ? `${relRepo}/(latest commit)` : '(latest commit)', 'rewritten',
+        `Commit ${head.hash} "${head.subject}" was rewritten: same time, different timezone (${head.authorTz} vs ${head.committerTz})`);
     }
   }
 

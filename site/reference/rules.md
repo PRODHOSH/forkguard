@@ -12,6 +12,9 @@ forkguard was built against a malware campaign researchers call **PolinRider**, 
 | [`loader`](https://forkguard.pages.dev/reference/rules/#loader) | HIGH | A block that decodes a URL from an env variable, downloads code and runs it | remove the block |
 | [`chain-loader`](https://forkguard.pages.dev/reference/rules/#chain-loader) | HIGH | A JavaScript or TypeScript file that reads a payload from a blockchain API, often with the names hidden as base64, and runs it | cut the hidden code, or a person decides |
 | [`decode-exec`](https://forkguard.pages.dev/reference/rules/#decode-exec) | HIGH | Code that decodes data, fetches something over the network and runs the result, close together | a person decides |
+| [`php-loader`](https://forkguard.pages.dev/reference/rules/#php-loader) | HIGH | A PHP file that hands a long hidden script to `node` with `shell_exec` | a person decides |
+| [`ci-stealer`](https://forkguard.pages.dev/reference/rules/#ci-stealer) | HIGH | A GitHub Actions workflow or shell script that carries a known CI secret stealer | delete a hidden `.ci-*.sh` file |
+| [`known-address`](https://forkguard.pages.dev/reference/rules/#known-address) | MED | A server address named in the published reports on this campaign | a person decides |
 | [`gradle-loader`](https://forkguard.pages.dev/reference/rules/#gradle-loader) | HIGH | A Gradle task that starts a hidden node process, or a build that runs it first | remove the task |
 | [`python-loader`](https://forkguard.pages.dev/reference/rules/#python-loader) | HIGH | Python that reads code from a blockchain API and runs it with node | delete the file |
 | [`script`](https://forkguard.pages.dev/reference/rules/#script) | HIGH | A package.json script running `node init` or a font file first | remove that step |
@@ -40,7 +43,7 @@ HIGH means it can run by itself and steal from you: do not install, run or open 
 
 The signature trick of this malware. A normal line such as `export default config;` is followed by hundreds of blank spaces and then the payload, so an editor shows nothing unless you scroll far right. forkguard flags a line when a run of spaces or tabs starts within the first 400 characters and is followed by a long tail. No single length is trusted, because payloads have been seen with 199 to 776 blanks and tails from 1,200 to several thousand characters. Three shapes are checked: 30 or more blanks with a tail of 1,500 characters or more; 40 or more blanks with a packed tail of 150 characters or more; and 100 or more blanks with a packed tail of 30 characters or more. Packed means almost no spaces, so hand-aligned code, which reads like English, is left alone. A run at the very start of a line is indentation, so it only counts at 150 blanks or more. More than 120 empty lines followed by code is flagged the same way. When the hidden code runs over several lines, the lines that finish it are cut too. The message says where: “Code hidden after 776 blank spaces on line 35”.
 
-It also flags any code file that contains a **known signature**: strings that only show up in this malware. These are the shared globals the payload sets up, its decoder function names, the wallet addresses and endpoint hostnames it uses as a dead drop, the staging hostnames its VS Code tasks fetch from, and its encryption keys, across both the original and the April 2026 variant. The message is “Contains a known malware signature”.
+It also flags any code file that contains a **known signature**, including the blockchain wallets and server paths that the later waves use,: strings that only show up in this malware. These are the shared globals the payload sets up, its decoder function names, the wallet addresses and endpoint hostnames it uses as a dead drop, the staging hostnames its VS Code tasks fetch from, and its encryption keys, across both the original and the April 2026 variant. The message is “Contains a known malware signature”.
 
 **Fix:** cuts the hidden tail off every affected line and keeps your code, then looks in git history for your exact original. If the file is `init`, it is deleted. A signature with no hidden tail to cut is reported but left for you.
 
@@ -87,6 +90,18 @@ The same trick as `python-loader`, in JavaScript and TypeScript. The file contai
 ### decode-exec
 
 Catches the loader by what it does, whatever it looks like and however it is hidden. A code file that decodes data (`atob`, base64 or hex), fetches something over the network, and runs the result (`new Function`, `eval`, `vm`), all within a few lines of each other. Each piece is common alone, and alone it is not flagged. Files over 300 KB are treated as bundled libraries and skipped. **Fix:** none on its own; if the code is also hidden behind blanks, cutting that removes it.
+
+### php-loader
+
+Seen in a Composer package that is taken straight from Git. A `.php` file calls `shell_exec`, mentions `node`, and carries a very long line or hidden code. A normal PHP file that runs a short command is not flagged. **Fix:** none automatic.
+
+### ci-stealer
+
+A workflow under `.github/workflows/` or a `.sh` script that contains one of the strings a known CI secret stealer uses, or a `package.json` install script that runs a hidden `.ci-*.sh` file. **Fix:** deletes a hidden `.ci-*.sh` file. A workflow is left for you to look at.
+
+### known-address
+
+A code file that mentions a server address named in published reports on this campaign (OpenSourceMalware, SafeDep, Socket, Corgea). A mention is not proof, so this is MED. Treat it as HIGH if the file also fetches from that address.
 
 ### gradle-loader
 

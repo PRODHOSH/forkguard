@@ -2,8 +2,8 @@
 // the CLI, a Cloudflare Worker, a browser. Feed it a file name and its bytes (a Buffer or any
 // Uint8Array) and it tells you what is wrong. Reading files and talking to git is somebody else's job.
 import {
-  BAD_PACKAGES, CODE_EXT, CONFIG_RE, DROPPER_EXT, DROPPER_NAMES, FONT_EXT, GRADLE_RE, LOCKFILES, LONG_LINE, SCRIPT_EXT, SHELL_EXT, WORKFLOW_EXT,
-  badScript, findChainLoader, findCiMarker, findDecodeExec, findGradleLoader, findHiddenTail, findLoader, findMarker, findPythonLoader, hasPrelude, isBareName, isHistoryRewriter, isRealFont, looksBinary,
+  BAD_PACKAGES, CODE_EXT, CONFIG_RE, DROPPER_EXT, DROPPER_NAMES, FONT_EXT, GRADLE_RE, LOCKFILES, LONG_LINE, PHP_EXT, SCRIPT_EXT, SHELL_EXT, WORKFLOW_EXT,
+  badScript, findChainLoader, findCiMarker, findDecodeExec, findGradleLoader, findHiddenTail, findKnownAddress, findLoader, findMarker, findPythonLoader, hasPrelude, isBareName, isHistoryRewriter, isRealFont, looksBinary,
   longestLine, looksLikeText, riskyLifecycle,
 } from './rules.js';
 
@@ -30,6 +30,7 @@ export const isEnvFile = (name) => /^\.env(\.[^/]*)?$/.test(name) && !/example|s
 
 /** Whether forkguard needs to look inside a file with this name at all. */
 export function isInteresting(name, ext) {
+  if (PHP_EXT.includes(ext)) return true;
   // A file with no extension (`init`, `service`, ...) is where the loader hides, whatever it is called.
   return CODE_EXT.includes(ext) || SHELL_EXT.includes(ext) || WORKFLOW_EXT.includes(ext) || name === 'init' || ext === '.py' || GRADLE_RE.test(name) || (ext === '' && isBareName(name)) || FONT_EXT.includes(ext) || DROPPER_NAMES.has(name.toLowerCase()) ||
     DROPPER_EXT.includes(ext) || SCRIPT_EXT.includes(ext) || ['package.json', '.gitignore', 'tasks.json', 'settings.json', 'extension.json', 'README.md'].includes(name) ||
@@ -76,6 +77,14 @@ export function inspect(f, buf, add, fontDirs) {
     return;
   }
 
+  if (PHP_EXT.includes(f.ext)) {
+    // A PHP file that hands a long hidden script to node (seen in a package that Composer takes straight from Git).
+    if (/shell_exec\s*\(/.test(text) && /\bnode\b/.test(text) && (findHiddenTail(text) || findMarker(text) || longestLine(text) >= 1500)) {
+      add('high', f.rel, 'php-loader', 'PHP file that runs a long hidden script with node');
+    }
+    return;
+  }
+
   if (f.ext === '.py') {
     const verdict = findPythonLoader(text);
     if (verdict) {
@@ -98,6 +107,8 @@ export function inspect(f, buf, add, fontDirs) {
     const marker = findMarker(text);
     const loader = findLoader(text);
     const chain = findChainLoader(text);
+    const address = findKnownAddress(text);
+    if (address) add('medium', f.rel, 'known-address', `Mentions ${address}, a server named in published reports on this campaign`);
     if (chain) {
       add('high', f.rel, 'chain-loader', chain === 'encoded' ? 'Reads a payload from a blockchain API (the names are hidden as base64) and runs it' : 'Reads a payload from a blockchain API and runs it', tail || marker ? null : null);
     }

@@ -28,7 +28,40 @@ export const MARKERS = [
   j('TMfKQEd7TJJa5xNZJZ2', 'Lep838vrzrs7mAP'),
   j('TXfxHUet9pJVU1BgVkBAbrES4', 'YUc1nGzcG'),
   j('e9b53a7c-2342-4b15', '-b02d-bd8b8f6a03f9'),
+  // Later waves (OpenSourceMalware, SafeDep, Socket, Corgea): server paths, bot and campaign markers, fake interview sites.
+  j('/0x/', 'cls'),
+  j('helloip', 'bot!!'),
+  j('A9-1', '0502'),
+  j('A9-1', '1065'),
+  j('A10-npm', '_inject'),
+  j('ss_', 'upf'),
+  j('hunt', 'role.'),
+  j('accurasoft', 'hire'),
+  j('com.accura', 'soft.jobalerts'),
 ];
+
+// Blockchain wallets whose transactions carry the payload (published indicators). Compared without regard to upper or lower case.
+export const WALLETS = [
+  j('0x3b1574', '417524c11a7403c4b232CAcBb320CceBC6'),
+  j('0x1eEf08', '49EDa15d87f64e51C73C8442Cf3c8bCEF3'),
+  j('0xa56f61', '3D8E5339F799B38E2b2c4B2D07f811e019'),
+  j('0xa322E5', 'f3D311D3080e6f0121063e9aDC2490Ef1a'),
+];
+const WALLETS_LC = WALLETS.map((w) => w.toLowerCase());
+
+// Servers named in the published reports. A mention is not proof, so it is only a MED finding.
+export const KNOWN_ADDRESSES = [
+  j('166.88.54', '.158'), j('198.105.127', '.210'), j('23.27.202', '.27'), j('154.91.0', '.103'), j('136.0.9', '.8'), j('188.43.33', '.249'),
+  j('95.135.181', '.84'), j('95.135.181', '.151'), j('103.179.143', '.219'), j('23.27.13', '.72'), j('166.88.134', '.75'),
+  j('193.247.144', '.38'), j('166.88.73', '.46'), j('166.88.134', '.62'), j('23.27.13', '.135'), j('193.32.204', '.199'),
+];
+const ADDRESS_RE = new RegExp(`(?<![\\d.])(?:${KNOWN_ADDRESSES.map((a) => a.replace(/\./g, '\\.')).join('|')})(?![\\d.])`);
+
+/** The first known campaign address a text mentions, or null. */
+export function findKnownAddress(text) {
+  const m = ADDRESS_RE.exec(text);
+  return m ? m[0] : null;
+}
 
 // npm packages that are known to carry this payload.
 export const BAD_PACKAGES = [
@@ -57,7 +90,7 @@ export const DROPPER_EXT = ['.orc'];
 export const CODE_EXT = ['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.jsx', '.tsx', '.vue', '.svelte'];
 export const SHELL_EXT = ['.sh', '.bash'];
 export const WORKFLOW_EXT = ['.yml', '.yaml'];
-export const FONT_EXT = ['.woff', '.woff2', '.ttf', '.otf', '.ttc', '.eot'];
+export const FONT_EXT = ['.woff', '.woff2', '.ttf', '.otf', '.ttc', '.eot', '.fml', '.lkf', '.lfk'];
 
 // Indicators used by CI secret-stealer campaigns (e.g. wfx-loot, GhostAction), split to avoid self-matching.
 export const CI_MARKERS = [
@@ -181,7 +214,11 @@ export function stripLoader(text) {
 }
 
 export function findMarker(text) {
-  return MARKERS.find((m) => text.includes(m)) || null;
+  const marker = MARKERS.find((m) => text.includes(m));
+  if (marker) return marker;
+  if (!/0x/i.test(text)) return null;
+  const lower = text.toLowerCase();
+  return WALLETS_LC.find((w) => lower.includes(w)) || null;
 }
 
 export function findCiMarker(text) {
@@ -312,7 +349,7 @@ export function findPythonLoader(text) {
 // A payload read from a blockchain API and run, in JavaScript or TypeScript. The API names are often
 // hidden as base64, so both the plain words and their base64 forms are looked for. Split here so this
 // file never contains them whole.
-const CHAIN_WORDS = [j('eth', 'plorer'), j('getAddress', 'Transactions'), j('eth_getTransaction', 'ByHash'), j('api.tron', 'grid'), j('apto', 'slabs')];
+const CHAIN_WORDS = [j('eth', 'plorer'), j('getAddress', 'Transactions'), j('eth_getTransaction', 'ByHash'), j('api.tron', 'grid'), j('apto', 'slabs'), ...WALLETS];
 // base64 of a word depends on where it sits among the three-letter groups, so look for all three alignments.
 const b64Forms = (s) => [0, 1, 2].map((k) => {
   const sub = s.slice(k);
@@ -347,3 +384,5 @@ export function findDecodeExec(text) {
   }
   return false;
 }
+
+export const PHP_EXT = ['.php'];

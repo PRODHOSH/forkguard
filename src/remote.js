@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { CHAIN_GREP, CHAIN_NEEDLES, CI_MARKERS, CODE_EXT, CONFIG_RE, DECODE_EXEC_GREP, EXEC_GREP, MARKERS, SHELL_EXT, SKIP_DIRS, WORKFLOW_EXT, isBareName } from './rules.js';
+import { CHAIN_GREP, CHAIN_NEEDLES, CI_MARKERS, CODE_EXT, CONFIG_RE, DECODE_EXEC_GREP, EXEC_GREP, MARKERS, PHP_EXT, SHELL_EXT, SKIP_DIRS, WORKFLOW_EXT, isBareName } from './rules.js';
 import { MAX_SIZE, finish, inspect, isEnvFile, isInteresting } from './scan.js';
 import { ghCommand, git, run } from './git.js';
 import { getToken, loginHelp } from './auth.js';
@@ -92,7 +92,7 @@ export function scanRef(dir, ref) {
   }
 
   // Code files can number in the thousands, so let git find the suspicious ones first.
-  const codeSpecs = [...CODE_EXT.map((e) => `*${e}`), ...SHELL_EXT.map((e) => `*${e}`), 'init', '*/init'];
+  const codeSpecs = [...CODE_EXT.map((e) => `*${e}`), ...SHELL_EXT.map((e) => `*${e}`), ...PHP_EXT.map((e) => `*${e}`), 'init', '*/init'];
   const hits = grepFiles(dir, ref, GREP, codeSpecs);
   const prelude = grepFiles(dir, ref, 'exports: {}', codeSpecs, true);
   const pyHits = grepFiles(dir, ref, CHAIN_GREP, ['*.py']);
@@ -109,7 +109,7 @@ export function scanRef(dir, ref) {
     if (f.ext === '.py') return pyHits === null ? f.size <= 200000 : pyHits.has(f.rel);
     // The loader hides in a big file with no extension (init, service, ...). Small ones, like LICENSE or Makefile, are not it.
     if (f.ext === '' && isBareName(f.name) && f.name !== 'init') return f.size >= 5000;
-    const isCode = CODE_EXT.includes(f.ext) || SHELL_EXT.includes(f.ext) || f.name === 'init';
+    const isCode = CODE_EXT.includes(f.ext) || SHELL_EXT.includes(f.ext) || PHP_EXT.includes(f.ext) || f.name === 'init';
     if (isCode) return readAll || hits === null || hits.has(f.rel) || (CONFIG_RE.test(f.rel) && prelude?.has(f.rel)) || Boolean(decoders?.has(f.rel) && runners?.has(f.rel));
     if (WORKFLOW_EXT.includes(f.ext)) return f.rel.includes('.github/workflows/');
     if (f.name === 'README.md') return /fonts?$/i.test(path.posix.dirname(f.rel));
@@ -218,7 +218,7 @@ export async function listMine() {
 }
 
 /** Checks a list of repos, a few at a time, printing one line each as they finish. */
-async function checkRepos(repos, { json, intro }) {
+export async function checkRepos(repos, { json, intro, quiet = false }) {
   if (!json) console.log(`${c.bold('forkguard')}  ${intro}\n`);
   const results = [];
   let next = 0;
@@ -235,7 +235,7 @@ async function checkRepos(repos, { json, intro }) {
         const high = findings.some((f) => f.level === 'high');
         const [text, color] = res.error ? ['could not check', c.red] : high ? ['INFECTED', c.red] : findings.length ? ['worth a look', c.yellow] : ['clean', c.green];
         const note = [r.archived && 'archived', r.fork && 'fork'].filter(Boolean).join(', ');
-        console.log(`  ${color(text.padEnd(17))}${r.name}${note ? c.dim(`  (${note})`) : ''}`);
+        if (!quiet || text !== 'clean') console.log(`  ${color(text.padEnd(17))}${r.name}${note ? c.dim(`  (${note})`) : ''}`);
       }
     }
   };
@@ -245,9 +245,9 @@ async function checkRepos(repos, { json, intro }) {
 }
 
 /** Checks every repo you own on GitHub. */
-export async function checkMine({ json = false } = {}) {
+export async function checkMine({ json = false, quiet = false } = {}) {
   const repos = await listMine();
-  return checkRepos(repos, { json, intro: `checking all ${repos.length} repos you own on GitHub (public and private), every branch` });
+  return checkRepos(repos, { json, quiet, intro: `checking all ${repos.length} repos you own on GitHub (public and private), every branch` });
 }
 
 /** The public repos of any GitHub user or organization. Only reads; needs no login. */
@@ -268,8 +268,8 @@ export async function listUser(user) {
 }
 
 /** Checks every public repo of someone else without cloning anything to your disk. */
-export async function checkUser(user, { json = false } = {}) {
+export async function checkUser(user, { json = false, quiet = false } = {}) {
   const repos = await listUser(user);
   if (!repos.length) throw new Error(`${user} has no public repos to check`);
-  return checkRepos(repos, { json, intro: `checking ${repos.length} public repos of ${user} on GitHub, every branch` });
+  return checkRepos(repos, { json, quiet, intro: `checking ${repos.length} public repos of ${user} on GitHub, every branch` });
 }
