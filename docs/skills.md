@@ -90,6 +90,8 @@ Each finding shows a severity, a rule id, the file and line, a short message and
 
 Findings tagged "probably an example" sit inside documentation or quoted text. They still count in the score, as they do in SkillSpector.
 
+**Documentation does not block on its own.** A skill's reference files (the other `.md`, `.mdx`, `.txt` and `.rst` files) often quote commands, key names and "send the conversation" as examples, and a big documentation skill can reach a score of 100 that way. In those files only a prompt-injection attempt counts toward blocking. `SKILL.md` is what the agent follows, so every kind of match counts there, and so does everything in scripts. The score itself is still SkillSpector's, labelled as such, and `--strict` blocks on it exactly as SkillSpector does. When a skill scores above 50 but is not blocked, forkguard says how many of the matches are in documentation text.
+
 ## Before you install: `npx skills add`
 
 After `forkguard setup`, these commands check the source first and stop the install when the skill would exit `1`:

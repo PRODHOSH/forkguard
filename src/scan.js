@@ -1,10 +1,15 @@
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { BAD_PACKAGES, DROPPER_EXT, DROPPER_NAMES, MAX_SIZE, SKIP_DIRS, findHiddenTail, findMarker, finish, inspect, isEnvExample, isEnvFile, isInteresting } from './core.js';
 import { isIgnored, realPath, repoRoot, rewrittenHead, toPosix, trackedFiles } from './git.js';
 
 // The rules live in core.js, which has no Node-only imports. Re-exported so existing imports keep working.
 export { MAX_SIZE, finish, inspect, isEnvFile, isInteresting };
+
+// Folders in the home directory that hold browser caches, package stores and trash. Not code you will run, and huge.
+const HOME_ONLY_SKIP = new Set(['Library', 'AppData', '.Trash', '.pnpm-store', '.npm', '.yarn', '.rustup', '.cargo', '.gradle', '.m2', '.nvm', '.volta']);
+const HOME = os.homedir();
 
 function* walk(root, dir = root) {
   let entries;
@@ -16,7 +21,8 @@ function* walk(root, dir = root) {
   for (const e of entries) {
     const full = path.join(dir, e.name);
     if (e.isDirectory()) {
-      if (!SKIP_DIRS.has(e.name)) yield* walk(root, full);
+      if (SKIP_DIRS.has(e.name) || (HOME_ONLY_SKIP.has(e.name) && path.dirname(full) === HOME)) continue;
+      yield* walk(root, full);
     } else if (e.isFile()) {
       yield { full, rel: toPosix(path.relative(root, full)), name: e.name, ext: path.extname(e.name).toLowerCase() };
     }

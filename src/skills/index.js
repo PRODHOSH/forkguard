@@ -167,10 +167,17 @@ export function parseSkillsInstall(tool, rest) {
 // is above 50 AND something looks like a real attack: a CRITICAL finding with confidence 0.85 or more, or strong
 // HIGH findings (confidence 0.8 or more, not marked as probably an example) from at least two kinds of problem.
 // The score and the findings themselves are SkillSpector's, unchanged. `strict` follows SkillSpector exactly.
+const DOC_FILE = /\.(md|mdx|txt|rst)$/i;
+// In reference documents only an injection attempt counts. SKILL.md is what the agent follows, so every category counts there.
+const DOC_ATTACK_CATEGORIES = new Set(['Prompt Injection']);
+
 export function isBlocked(r, strict = false) {
   if (r.score <= 50) return false;
   if (strict) return true;
-  const strong = r.findings.filter((f) => (f.severity === 'CRITICAL' || f.severity === 'HIGH') && f.confidence >= 0.8 && !f.tags.includes('likely-benign-context'));
+  // A skill's reference text often quotes commands, key names and "send the conversation" as examples. A match in a
+  // documentation file only counts when it is the kind of thing a real attack on an agent is made of.
+  const strong = r.findings.filter((f) => (f.severity === 'CRITICAL' || f.severity === 'HIGH') && f.confidence >= 0.8 && !f.tags.includes('likely-benign-context')
+    && (!DOC_FILE.test(f.file) || /(^|\/)SKILL\.md$/i.test(f.file) || DOC_ATTACK_CATEGORIES.has(f.category)));
   if (strong.some((f) => f.severity === 'CRITICAL' && f.confidence >= 0.85) || new Set(strong.map((f) => f.category)).size >= 2) return true;
   // The AI review can only add a reason to block. It can never lift a block, because the text it reads comes from the skill
   // and could talk the model into calling it harmless.
@@ -195,10 +202,14 @@ const verdictColor = (v, text) => (v === 'DO_NOT_INSTALL' ? c.red(text) : v === 
 /** Prints one scanned skill. `limit` caps how many findings are listed. */
 export function printSkill(r, { limit = 8, all = false, strict = false } = {}) {
   const verdict = verdictOf(r, strict);
-  console.log(`  ${c.bold(r.name)}  ${verdictColor(verdict, VERDICT_TEXT[verdict])}  ${c.dim(`score ${r.score}/100, ${r.severity.toLowerCase()} risk`)}`);
+  console.log(`  ${c.bold(r.name)}  ${verdictColor(verdict, VERDICT_TEXT[verdict])}  ${c.dim(`SkillSpector score ${r.score}/100, ${r.severity.toLowerCase()} risk`)}`);
   if (r.ai) {
     const a = r.ai;
     console.log(c.dim(`    AI review (${a.provider}, ${a.model}): ${a.confirmed} confirmed, ${a.unconfirmed} not confirmed, ${a.discovered} found by the review${a.failed ? `, ${a.failed} of ${a.requests} requests failed` : ''}`));
+  }
+  if (r.score > 50 && verdict !== 'DO_NOT_INSTALL') {
+    const inDocs = r.findings.filter((f) => DOC_FILE.test(f.file)).length;
+    if (inDocs) console.log(c.dim(`    ${inDocs} of ${r.findings.length} matches are in documentation text, which often quotes commands, key names and examples.`));
   }
   if (r.score > 50 && verdict !== 'DO_NOT_INSTALL') console.log(c.dim(r.ai ? '    Many rules matched, but neither the rules nor the AI review found a clear attack, so this is not blocked. --strict follows SkillSpector exactly.' : '    Many rules matched, but nothing that clearly looks like an attack, so this is not blocked. --strict follows SkillSpector exactly.'));
   const shown = all ? r.findings : r.findings.slice(0, limit);

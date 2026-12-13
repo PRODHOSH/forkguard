@@ -3,7 +3,7 @@
 // Uint8Array) and it tells you what is wrong. Reading files and talking to git is somebody else's job.
 import {
   BAD_PACKAGES, CODE_EXT, CONFIG_RE, DROPPER_EXT, DROPPER_NAMES, FONT_EXT, GRADLE_RE, LOCKFILES, LONG_LINE, SCRIPT_EXT,
-  badScript, findChainLoader, findDecodeExec, findGradleLoader, findHiddenTail, findLoader, findMarker, findPythonLoader, hasPrelude, isBareName, isHistoryRewriter, isRealFont,
+  badScript, findChainLoader, findDecodeExec, findGradleLoader, findHiddenTail, findLoader, findMarker, findPythonLoader, hasPrelude, isBareName, isHistoryRewriter, isRealFont, looksBinary,
   longestLine, looksLikeText, riskyLifecycle,
 } from './rules.js';
 
@@ -63,6 +63,8 @@ export function inspect(f, buf, add, fontDirs) {
     }
     return;
   }
+
+  if (looksBinary(buf)) return; // a cache entry or other binary file, not code
 
   const text = decode(buf);
 

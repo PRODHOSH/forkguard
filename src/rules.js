@@ -129,7 +129,10 @@ export function findBlankLineRun(text) {
   let run = 0;
   for (let i = 0; i < lines.length; i++) {
     if (!lines[i].trim()) { run++; continue; }
-    if (run >= 120 && lines[i].length >= 150 && spaceRatio(lines[i]) < 0.05) return { start: i - run, end: i, lines: run };
+    // Payloads are appended, so the code sits at the end. Ordinary files can have a gap in the middle.
+    if (run >= 150 && lines[i].length >= 200 && spaceRatio(lines[i]) < 0.05 && lines.slice(i + 1).filter((l) => l.trim()).length <= 3) {
+      return { start: i - run, end: i, lines: run };
+    }
     run = 0;
   }
   return null;
@@ -211,7 +214,11 @@ export function riskyLifecycle(name, cmd) {
 }
 
 /** A project file with no extension and no dot in its name, such as `init` or `service`. The loader hides in one of these. */
-export const isBareName = (name) => !name.includes('.');
+export const isBareName = (name) =>
+  !name.includes('.') && /^[A-Za-z][A-Za-z0-9_-]{0,40}$/.test(name) && !/^[0-9a-f]{12,}/i.test(name); // not a hash-named cache or store file
+
+/** True for binary content: a NUL byte in the first 8 KB. Source code and the loader are text. */
+export const looksBinary = (buf) => buf.subarray(0, 8192).includes(0);
 
 // Gradle files: a build file has no reason to start a hidden node process.
 export const GRADLE_RE = /(^|\/)(build|settings)\.gradle(\.kts)?$/;

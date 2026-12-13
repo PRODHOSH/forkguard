@@ -881,6 +881,16 @@ test('a payload that starts at the beginning of a line after a very long run of 
   rmSync(root, { recursive: true, force: true });
 });
 
+test('binary files, hash-named cache files and a gap in the middle of a file are not flagged', () => {
+  const root = tmp();
+  const binary = Buffer.concat([Buffer.from('HTTP cache entry'), Buffer.from([0, 0, 1, 2]), Buffer.from(' '.repeat(250)), Buffer.from('x'.repeat(400))]);
+  writeFileSync(path.join(root, 'fb79396be4ee270c_0'), binary);
+  put(root, 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6', `const a = 1;${' '.repeat(250)}${'x'.repeat(400)}\n`);
+  put(root, 'data.js', `export const a = 1;\n${'\n'.repeat(200)}export const rows = [${'1,'.repeat(150)}];\nexport const b = 2;\nexport const c = 3;\nexport const d = 4;\nexport const e = 5;\n`);
+  assert.equal(scan(root).findings.length, 0);
+  rmSync(root, { recursive: true, force: true });
+});
+
 test('aligned code and short comments after many blanks are not flagged', () => {
   const root = tmp();
   const row = `{ icon: "M13 10V3L4 14h7v7l9-11h-7z",${' '.repeat(121)}label: "AI Optimisation",   sub: "Picks the best format, crop and quality, automatically.", bg: "bg-rose-50",   border: "border-rose-100",   stroke: "x" },`;
